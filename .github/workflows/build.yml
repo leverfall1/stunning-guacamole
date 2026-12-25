@@ -27,10 +27,6 @@ jobs:
             java: "21"
             gradle: "8.14.2"
 
-    defaults:
-      run:
-        working-directory: versions/${{ matrix.version }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,14 +42,30 @@ jobs:
         with:
           gradle-version: ${{ matrix.gradle }}
 
-      - name: Build Killstreak ${{ matrix.version }}
-        run: gradle build --no-daemon
+      - name: Find folder and build Killstreak ${{ matrix.version }}
+        run: |
+          if [ -f "versions/${{ matrix.version }}/build.gradle" ]; then
+            DIR="versions/${{ matrix.version }}"
+          elif [ -f "${{ matrix.version }}/build.gradle" ]; then
+            DIR="${{ matrix.version }}"
+          else
+            DIR=$(find . -maxdepth 4 -type f -path "*/${{ matrix.version }}/build.gradle" -printf '%h\n' | head -n 1)
+          fi
+          if [ -z "$DIR" ]; then
+            echo "Папка ${{ matrix.version }} не найдена! Содержимое репозитория:"
+            find . -maxdepth 3 -not -path './.git/*'
+            exit 1
+          fi
+          echo "DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Собираю из: $DIR"
+          cd "$DIR"
+          gradle build --no-daemon
 
       - name: Upload built JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: killstreak-${{ matrix.version }}-jar
           path: |
-            versions/${{ matrix.version }}/build/libs/*.jar
-            !versions/${{ matrix.version }}/build/libs/*-sources.jar
-            !versions/${{ matrix.version }}/build/libs/*-dev.jar
+            ${{ env.DIR }}/build/libs/*.jar
+            !${{ env.DIR }}/build/libs/*-sources.jar
+            !${{ env.DIR }}/build/libs/*-dev.jar
